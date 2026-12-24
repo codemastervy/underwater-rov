@@ -51,6 +51,7 @@ import math
 import os
 import select
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -73,6 +74,10 @@ def run_dir():
         folder = os.path.join(base, "rov-app") if os.path.isdir(base) and os.access(base, os.W_OK) \
             else f"/dev/shm/rov-app-{os.getuid()}"
     os.makedirs(folder, mode=0o700, exist_ok=True)
+    info = os.lstat(folder)
+    if info.st_uid != os.getuid() or not stat.S_ISDIR(info.st_mode):      # /dev/shm is open to every user
+        raise SystemExit(f"{folder} belongs to somebody else: remove it, then start again")
+    os.chmod(folder, 0o700)
     return folder
 
 
@@ -1028,6 +1033,10 @@ class ROV:
         self.design_id = str(c.get("design", "v13"))
         self.apply_design()
         self.armed = False
+        self.armed_since = 0.0
+        self.driven = 0.0        # seconds armed before this time
+        self.reminder = number(c.get("battery_reminder_minutes"), 0.0, 0.0, 1440.0) * 60      # 0 = off
+        self.reminded = 0        # how many reminders were given
         self.pad = None
         self.running = True
         self.status_msg = ""
@@ -1096,6 +1105,7 @@ class ROV:
         else:
             self.end_tune()
             self.armed = True
+            self.armed_since = time.monotonic()
             self.gpio.write(self.enable_pin, 1)
             if self.led_pin >= 0:
                 self.gpio.write(self.led_pin, 1)
@@ -1120,10 +1130,22 @@ class ROV:
             except Exception as ex:
                 log.error(f"failed to switch the LED off: {ex}")
         if self.armed:
+            self.driven += self.armed_for()
             self.say(f"DISARMED ({why})")
         self.armed = False
         self.tune = None
         self.ap.off(None)        # autopilot mode ends with every disarm (the DISARMED message says why)
+
+    def armed_for(self):
+        """Seconds since arming (0 while SAFE)."""
+        return max(0.0, time.monotonic() - self.armed_since) if self.armed else 0.0
+
+    def remind(self):
+        """There is no battery sensor: say so after every so many minutes of driving (battery_reminder_minutes)."""
+        due = int((self.driven + self.armed_for()) // self.reminder) if self.reminder else 0
+        if due > self.reminded:
+            self.reminded = due
+            self.say(f"{due * self.reminder / 60:.0f} min of driving: time to check the battery")
 
     def say(self, msg):
         self.status_msg = msg
@@ -1549,6 +1571,9 @@ class ROV:
             self.lose_pad("heartbeat timeout")
         if self.armed and not self.switch_on():
             self.disarm("panel switch off")
+        if self.tune and not self.armed and not self.switch_on():
+            self.end_tune()          # the sound test drives the motors too
+            self.say("Panel ARM switch is OFF")
         if self.armed and not self.control_link():
             self.disarm("keyboard link lost" if self.drives("keyboard") else "no controller")
         if self.tune and (self.pilot_input() or self.ap.mode):
@@ -1560,6 +1585,7 @@ class ROV:
             return
         if not self.armed:
             return
+        self.remind()
         self.last_pilot = self.command()
         cmd = self.ap.apply(self.last_pilot)
         targets = mix(self.thrusters, {a: max(-1.0, min(1.0, v)) for a, v in cmd.items()}, self.levels[self.level])
@@ -1574,6 +1600,8 @@ class ROV:
         st = {
             "ts": time.monotonic(),
             "armed": self.armed,
+            "armed_secs": round(self.armed_for(), 1),
+            "driven_secs": round(self.driven + self.armed_for(), 1),
             "controller": self.pad.name if self.pad else None,
             "heartbeat": bool(self.pad and self.pad.motion),
             "speed": int(self.levels[self.level] * 100),
@@ -1733,16 +1761,26 @@ class ROV:
 def motor_test(rov):
     print("\nMOTOR TEST - each motor runs at 30% forward, then reverse.")
     print("Keep hands and cables clear of the props. Ctrl+C to stop at any time.\n")
-    rov.gpio.write(rov.enable_pin, 1)
+
+    def wait(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if not rov.switch_on():
+                raise SystemExit("Panel ARM switch is OFF")
+            time.sleep(TICK)
+
     try:
         for t in rov.thrusters:
             input(f"Press Enter to test motor '{t.name}' (RPWM GPIO{t.rpwm}, LPWM GPIO{t.lpwm})...")
+            wait(TICK)
+            rov.gpio.write(rov.enable_pin, 1)
             for label, v in (("FORWARD (+)", 0.3), ("REVERSE (-)", -0.3)):
                 print(f"   {label}")
                 t.apply(rov.gpio, v, rov.min_duty)
-                time.sleep(1.5)
+                wait(1.5)
                 t.stop(rov.gpio)
-                time.sleep(0.5)
+                wait(0.5)
+            rov.gpio.write(rov.enable_pin, 0)
         print("\nDone. If a motor spun the wrong way set invert = true for it in config.toml.")
         print("If the wrong motor spun, swap the names/coefficients in config.toml.")
     finally:

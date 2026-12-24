@@ -32,8 +32,13 @@ if [ ${#SHA} -ne 40 ]; then SHA="$BRANCH"; fi
 curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$SHA" | tar -xz -C "$TMP"
 SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)"
 if [ "$SHA" != "$BRANCH" ]; then echo "$SHA" > "$SRC/VERSION"; fi   # lets the dashboard spot newer versions
-mkdir -p "$DIR"
-cp -a "$SRC/." "$DIR/"
+if [ -e "$DIR/.git" ]; then
+  echo "    $DIR is a git folder: leaving it alone and installing the downloaded version"
+  DIR="$SRC"
+else
+  mkdir -p "$DIR"
+  cp -a "$SRC/." "$DIR/"
+fi
 chmod +x "$DIR"/*.sh
 
 # close the app (the motors stop) before its files are replaced
