@@ -49,7 +49,7 @@ The dashboard, with simulated ROV data; the camera picture is a test pattern:
 | `pair-controller.sh` | pair a Bluetooth controller by hand (the app does it by itself) |
 
 The ready-to-flash Pi OS image (login `pi` / `raspberry`, hostname `rov`, SSH on, Ethernet only) is too big for
-GitHub and isn't in this repo.
+GitHub and isn't in this repo. Everybody knows that password: change it with `passwd` before the Pi goes on a shared network.
 
 ## Wiring
 
@@ -198,6 +198,10 @@ note so the props don't creep.
   **DEFAULT** goes back to the FPV sound. Your tune is kept in `tune.txt` (survives updates).
 - **SYSTEM (F6)** also has on/off, volume (1–15) and **TEST** (plays it while SAFE; tap again to stop).
 
+### Driving time
+DRIVE shows how long the ROV has been armed, this time and in total since the app opened. There is no battery sensor, so set
+`battery_reminder_minutes = 20` under `[control]` in `config.toml` for a message after every 20 minutes of driving (0 = off).
+
 ### Dashboard
 Opens full screen at whatever resolution the screen has, with no frame-rate limit. **Everything works with the mouse
 alone, and with the keyboard alone.** (Arming is not on the mouse on purpose: OPTIONS, or holding Enter.)
@@ -218,11 +222,15 @@ drive until **Backspace** (or a drive key that isn't an arrow). On the other pag
 - **CAMERA**: live feed from the USB capture card. **FLIP** cycles normal, upside down, mirrored. **PICTURE**: **ISO** (100 =
   normal, up to 400 for dark water; done digitally), brightness, contrast, colour and **RED / GREEN / BLUE** (water makes
   things blue-green: try more RED, less BLUE). It changes live and is saved in `camera.json`. **FULL**: full-screen video.
+  **PHOTO** and **RECORD** save to the `ROV` folder in your home folder. Videos (`.mkv`) are kept as the camera sends them,
+  without FLIP and PICTURE, and go on while you look at another page. Recording stops when less than 500 MB is free.
 - **MOTORS**: **FLIP** reverses a motor that pushes the wrong way; **FRAME** picks the frame on the robot and its trim, see
   [Frame designs](#frame-designs). Only while SAFE.
 - **SYSTEM**: arm sound, software update, screen (**Edge margin**: if the monitor hides the edges of the picture, raise
   it until you see the thin frame on all sides; the 800x480 case monitor starts at 5%), **SHUT DOWN** / **RESTART** (only while SAFE, asks first). After SHUT DOWN
-  wait ~20 s, then unplug; to turn it back on, unplug and plug the power back in.
+  wait ~20 s, then unplug; to turn it back on, unplug and plug the power back in. It also shows the Pi's temperature and
+  whether its power supply is strong enough; the status bar warns if either is a problem. **GO BACK** puts the version from
+  before the last update back (your settings stay).
 
 Options: `--windowed`, `--size 1024x614`, `--fps 60` (limit; keeps a Pi in a closed case cooler), `--show-fps`,
 `--page camera`, `--margins 30,20,30,20` (pixels hidden by the monitor, instead of **Edge margin**).
@@ -256,6 +264,9 @@ right and left do forward and turn.
 - Starts **disarmed**. The enable line stays low and nothing spins until you press OPTIONS.
 - It disarms on: controller disconnect, the keyboard link going quiet for 0.5 s (keyboard profile), Bluetooth link going quiet for 0.5 s (uses the PS4/PS5 motion
   sensor stream as a heartbeat), panel switch off, program stop/crash, or pressing CIRCLE.
+- The sound test and `--test` need the panel switch on too.
+- While no controller is connected, the Pi pairs with any controller that is in pairing mode near it, so keep strangers'
+  controllers away at a shared pool. It never pairs a keyboard or mouse.
 - After any disconnect you must press OPTIONS again. A controller that reconnects will never start the motors by itself.
 
 ## Backup controller options

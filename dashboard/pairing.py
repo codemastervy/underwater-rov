@@ -8,6 +8,7 @@ import time
 
 NAMES = re.compile(r"DualSense|Wireless Controller|Xbox|8BitDo|Pro Controller")
 DEVICE = re.compile(r"^Device (\S+) (.+)$", re.M)
+NOT_A_CONTROLLER = re.compile(r"Icon: (input-keyboard|input-mouse|input-tablet)")
 CONNECTED, AGAIN = 5.0, 2.0          # seconds to wait
 
 
@@ -48,7 +49,10 @@ class AutoPair(threading.Thread):
         bluetooth("power", "on")
         bluetooth("scan", "on", timeout=8)
         for address in controllers(bluetooth("devices")):
-            if "Paired: yes" not in bluetooth("info", address):
+            info = bluetooth("info", address)
+            if NOT_A_CONTROLLER.search(info):       # a keyboard that calls itself a controller could type on the Pi
+                continue
+            if "Paired: yes" not in info:
                 print(f"Pairing new controller {address}", flush=True)
                 bluetooth("pair", address, timeout=15)
             bluetooth("trust", address)

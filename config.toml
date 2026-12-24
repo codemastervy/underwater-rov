@@ -21,6 +21,7 @@ keyboard_ramp_per_second = 0   # keyboard profiles: 0 = a key is full power at o
 speed_levels = [0.25, 0.5, 0.75, 1.0]
 start_speed_level = 1    # index into speed_levels (1 = 50%)
 keyboard_speed_level = 3       # the same for keyboard profiles (3 = 100%)
+battery_reminder_minutes = 0   # e.g. 20: a message after every 20 minutes of driving. 0 = off
 min_duty = 0             # % - set e.g. 15 if motors hum but don't spin at very low power
 heartbeat_timeout = 0.5  # seconds. PS4/PS5 pads stream motion data constantly; if it stops, motors stop.
                          # (Bluetooth can take up to 20 s to report a dead link, this catches it in 0.5 s)
